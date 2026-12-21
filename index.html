@@ -40,6 +40,7 @@ details:not([open]) #noTitle{display:none}
 .all{margin-top:8px;padding:0 14px}
 ol{margin-top:8px}
 dialog{width:min(90%,360px);border:1px solid var(--line);border-radius:12px;background:var(--row);color:var(--ink)}
+dialog button[hidden]{display:none}
 dialog button{display:block;width:100%;margin-top:8px}
 footer{position:fixed;bottom:0;left:0;right:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--bg);display:flex;gap:8px;justify-content:center}
 footer button{flex:1;max-width:250px}
@@ -67,9 +68,13 @@ footer button{flex:1;max-width:250px}
   <p id="msg" role="status"></p>
 </main>
 <dialog id="menu">
-  <strong id="who"></strong>
-  <button id="swap" class="go"></button>
-  <button id="remove" class="del">刪除</button>
+  <label for="rename">編輯姓名</label>
+  <input id="rename" maxlength="30" style="width:100%">
+  <p id="err" role="alert"></p>
+  <button id="saveName" class="go">儲存姓名</button>
+  <button id="menuYes"></button>
+  <button id="menuNo"></button>
+  <button id="remove" class="del"></button>
   <button id="close">取消</button>
 </dialog>
 <footer>
@@ -136,19 +141,37 @@ const move = (k, i, step) => change(() => {
 });
 
 function openMenu(k, i) {
-  const name = state[k][i], other = k === 'yes' ? 'no' : 'yes';
-  $('who').textContent = name;
-  $('swap').textContent = '移到「' + TITLE[other] + '」';
-  $('swap').onclick = () => {
-    change(() => state[other].push(...state[k].splice(i, 1)));
-    say('已將「' + name + '」移到' + TITLE[other]);
+  const key = k + ':' + i, name = state[k][i];
+  // 有勾選時，移動與刪除作用於所有勾選的姓名；否則只作用於此姓名
+  const ids = sel.size ? [...sel] : [key];
+  const who = sel.size ? '已選 ' + ids.length + ' 人' : '「' + name + '」';
+  const run = action => () => {
+    ids.forEach(id => sel.add(id));
     $('menu').close();
+    action();
   };
-  $('remove').onclick = () => {
-    change(() => state[k].splice(i, 1));
-    say('已刪除「' + name + '」，可按「復原」');
+  $('rename').value = name;
+  $('err').textContent = '';
+  $('saveName').onclick = () => {
+    const next = $('rename').value.trim();
+    if (!next) return $('err').textContent = '姓名不可空白';
+    if (next !== name && [...state.yes, ...state.no].includes(next))
+      return $('err').textContent = '名單中已有「' + next + '」';
     $('menu').close();
+    if (next === name) return;
+    const keep = [...sel];
+    change(() => state[k][i] = next);
+    keep.forEach(id => sel.add(id));
+    render();
+    say('已將「' + name + '」改為「' + next + '」');
   };
+  for (const [btn, from, to] of [['menuYes', 'no', 'yes'], ['menuNo', 'yes', 'no']]) {
+    $(btn).hidden = !ids.some(id => id.startsWith(from + ':'));
+    $(btn).textContent = '將' + who + '移到「' + TITLE[to] + '」';
+    $(btn).onclick = run(() => moveSelected(from, to));
+  }
+  $('remove').textContent = '刪除' + who;
+  $('remove').onclick = run(() => $('delSel').onclick());
   $('menu').showModal();
 }
 $('close').onclick = () => $('menu').close();
