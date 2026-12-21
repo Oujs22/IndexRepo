@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>排序名單</title>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<style>
+:root{color-scheme:light dark;--bg:#eef3f0;--row:#fff;--ink:#17261f;--line:#cbd8d1;--go:#05803f;--del:#b3261e}
+@media(prefers-color-scheme:dark){:root{--bg:#101a15;--row:#19261f;--ink:#e6efe9;--line:#2e4137;--go:#0a8f49;--del:#ff8a80}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 "PingFang TC","Noto Sans TC","Microsoft JhengHei",sans-serif}
+main{max-width:520px;margin:auto;padding:16px 12px calc(96px + env(safe-area-inset-bottom))}
+h1{font-size:26px;margin:0 0 12px}
+h1 small{font-size:15px;font-weight:400;margin-left:8px}
+form{display:flex;gap:8px}
+input{flex:1;min-width:0;font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--row);color:inherit}
+button{font:inherit;min-width:44px;min-height:44px;border:1px solid var(--line);border-radius:8px;background:var(--row);color:inherit;cursor:pointer}
+button:disabled{opacity:.3}
+.go{background:var(--go);border-color:var(--go);color:#fff;padding:0 18px}
+ol{list-style:none;padding:0;margin:16px 0;background:var(--row);border-radius:10px}
+li{display:flex;align-items:center;gap:6px;padding:8px;border-bottom:1px solid var(--line)}
+li:last-child{border:0}
+.no{min-width:2.2em;text-align:right;font-weight:700;color:var(--go);font-variant-numeric:tabular-nums}
+.name{flex:1;overflow-wrap:anywhere}
+.del{color:var(--del)}
+footer{position:fixed;bottom:0;left:0;right:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--bg);display:flex;gap:8px;justify-content:center}
+footer button{flex:1;max-width:250px}
+#msg{min-height:1.5em;text-align:center}
+</style>
+</head>
+<body>
+<main>
+  <h1>排序名單<small id="count"></small></h1>
+  <form id="form">
+    <input id="input" maxlength="30" placeholder="輸入姓名" aria-label="姓名" autocomplete="off">
+    <button class="go">新增</button>
+  </form>
+  <ol id="list"></ol>
+  <p id="msg" role="status"></p>
+</main>
+<footer>
+  <button id="undo" disabled>復原</button>
+  <button id="share" class="go">分享到 LINE</button>
+</footer>
+<script>
+const LIFF_ID = 'YOUR_LIFF_ID';   // ← 請換成你的 LIFF ID
+const KEY = 'nameList';
+const $ = id => document.getElementById(id);
+let names = [], history = [];
+try { names = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) {}
+
+const say = t => $('msg').textContent = t;
+
+function change(next) {
+  history.push(names);
+  names = next;
+  try { localStorage.setItem(KEY, JSON.stringify(names)); }
+  catch (e) { say('無法儲存，關閉後名單會消失'); }
+  render();
+}
+
+function button(text, label, onClick, disabled) {
+  const b = document.createElement('button');
+  b.textContent = text;
+  b.setAttribute('aria-label', label);
+  b.disabled = !!disabled;
+  b.onclick = onClick;
+  return b;
+}
+
+function move(i, step) {
+  const next = [...names];
+  [next[i], next[i + step]] = [next[i + step], next[i]];
+  say('');
+  change(next);
+}
+
+function render() {
+  $('list').replaceChildren(...names.map((name, i) => {
+    const li = document.createElement('li');
+    const no = document.createElement('span');
+    const text = document.createElement('span');
+    no.className = 'no';
+    no.textContent = (i + 1) + '.';
+    text.className = 'name';
+    text.textContent = name;
+    const del = button('✕', '刪除 ' + name, () => {
+      change(names.filter((_, j) => j !== i));
+      say('已刪除「' + name + '」，可按「復原」');
+    });
+    del.className = 'del';
+    li.append(no, text,
+      button('▲', '上移 ' + name, () => move(i, -1), i === 0),
+      button('▼', '下移 ' + name, () => move(i, 1), i === names.length - 1),
+      del);
+    return li;
+  }));
+  $('count').textContent = names.length ? '共 ' + names.length + ' 人' : '尚無姓名，請在下方新增';
+  $('undo').disabled = !history.length;
+}
+
+$('form').onsubmit = e => {
+  e.preventDefault();
+  const name = $('input').value.trim();
+  if (!name) return say('請先輸入姓名');
+  change([...names, name]);
+  $('input').value = '';
+  say('已新增「' + name + '」');
+};
+
+$('undo').onclick = () => {
+  if (!history.length) return;
+  change(history.pop());
+  history.pop();
+  $('undo').disabled = !history.length;
+  say('已復原');
+};
+
+const ready = window.liff && LIFF_ID !== 'YOUR_LIFF_ID'
+  ? liff.init({ liffId: LIFF_ID }).then(() => true).catch(() => false)
+  : Promise.resolve(false);
+
+$('share').onclick = async () => {
+  if (!names.length) return say('名單是空的，請先新增姓名');
+  const text = '📋 名單\n' + names.map((n, i) => (i + 1) + '. ' + n).join('\n');
+  try {
+    if (await ready && liff.isLoggedIn() && liff.isApiAvailable('shareTargetPicker')) {
+      const sent = await liff.shareTargetPicker([{ type: 'text', text: text.slice(0, 5000) }]);
+      return say(sent ? '已分享' : '已取消分享');
+    }
+    await navigator.clipboard.writeText(text);
+    say('已複製名單，請貼到 LINE 聊天室');
+  } catch (e) {
+    say('分享失敗，請稍後再試');
+  }
+};
+
+render();
+</script>
+</body>
+</html>
