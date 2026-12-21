@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>三區</title>
+<title>參加人員</title>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <style>
 :root{color-scheme:light dark;--bg:#eef3f0;--row:#fff;--ink:#17261f;--line:#cbd8d1;--go:#05803f;--del:#b3261e}
@@ -24,6 +24,23 @@ li:last-child{border:0}
 .no{min-width:2.2em;text-align:right;font-weight:700;color:var(--go);font-variant-numeric:tabular-nums}
 .name{flex:1;overflow-wrap:anywhere}
 .del{color:var(--del)}
+.name{cursor:grab;padding:8px 0;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+li.drag{outline:2px solid var(--go);opacity:.7}
+textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--row);color:inherit}
+.add{display:flex;gap:8px}.add button{flex:1}
+summary,h2{font-size:20px;font-weight:700;margin:16px 0 0;min-height:44px;cursor:pointer}
+details:not([open]) summary::after{content:"展開";font-size:16px;color:var(--go)}
+#desc{width:100%;font-size:24px;font-weight:700;margin-bottom:10px}
+li input{flex:none;width:22px;height:22px;accent-color:var(--go)}
+#bar{display:flex;flex-wrap:wrap;gap:6px;flex-basis:100%;justify-content:center;align-items:center}
+#bar[hidden]{display:none}
+footer{flex-wrap:wrap}
+main{padding-bottom:200px}
+details:not([open]) #noTitle{display:none}
+.all{margin-top:8px;padding:0 14px}
+ol{margin-top:8px}
+dialog{width:min(90%,360px);border:1px solid var(--line);border-radius:12px;background:var(--row);color:var(--ink)}
+dialog button{display:block;width:100%;margin-top:8px}
 footer{position:fixed;bottom:0;left:0;right:0;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:var(--bg);display:flex;gap:8px;justify-content:center}
 footer button{flex:1;max-width:250px}
 #msg{min-height:1.5em;text-align:center}
@@ -31,34 +48,78 @@ footer button{flex:1;max-width:250px}
 </head>
 <body>
 <main>
-    <h1>三區<small id="count"></small></h1>
+  <input id="desc" value="人員" maxlength="60" aria-label="說明（可編輯）">
   <form id="form">
-    <input id="input" maxlength="30" placeholder="輸入姓名" aria-label="姓名" autocomplete="off">
-    <button class="go">新增</button>
+    <textarea id="input" rows="3" placeholder="輸入或貼上姓名，可一次多位" aria-label="姓名"></textarea>
+    <div class="add">
+      <button class="go" value="yes">加入參加</button>
+      <button value="no">加入尚未參加</button>
+    </div>
   </form>
-  <ol id="list"></ol>
+  <h2 id="yesTitle"></h2>
+  <button class="all" id="yesAll"></button>
+  <ol id="yes"></ol>
+  <details id="noBox" open>
+    <summary><span id="noTitle"></span></summary>
+    <button class="all" id="noAll"></button>
+    <ol id="no"></ol>
+  </details>
   <p id="msg" role="status"></p>
 </main>
+<dialog id="menu">
+  <strong id="who"></strong>
+  <button id="swap" class="go"></button>
+  <button id="remove" class="del">刪除</button>
+  <button id="close">取消</button>
+</dialog>
 <footer>
+  <div id="bar" hidden>
+    <span id="picked"></span>
+    <button id="toYes">移到參加</button>
+    <button id="toNo">移到尚未參加</button>
+    <button id="delSel" class="del">刪除</button>
+    <button id="clearSel">取消選取</button>
+  </div>
   <button id="undo" disabled>復原</button>
   <button id="share" class="go">分享到 LINE</button>
 </footer>
 <script>
-    const LIFF_ID = '2013308984-Gwj0dFwF';   // ← 請換成你的 LIFF ID
+const LIFF_ID = '2013308984-Gwj0dFwF';   // ← 請換成你的 LIFF ID
 const KEY = 'nameList';
 const $ = id => document.getElementById(id);
-let names = [], history = [];
-try { names = JSON.parse(localStorage.getItem(KEY)) || []; } catch (e) {}
+const TITLE = { yes: '參加人員', no: '尚未參加人員' };
+let state = { yes: [], no: [] }, history = [];
+const sel = new Set();   // 已勾選項目，例如 "yes:0"
+try { $('desc').value = localStorage.getItem(KEY + 'Desc') ?? '人員'; } catch (e) {}
+$('desc').oninput = () => {
+  try { localStorage.setItem(KEY + 'Desc', $('desc').value); }
+  catch (e) { say('無法儲存說明'); }
+};
+try {
+  const saved = JSON.parse(localStorage.getItem(KEY));
+  if (Array.isArray(saved)) state.yes = saved;   // 舊版名單
+  else if (saved) state = saved;
+} catch (e) {}
 
 const say = t => $('msg').textContent = t;
 
-function change(next) {
-  history.push(names);
-  names = next;
-  try { localStorage.setItem(KEY, JSON.stringify(names)); }
+function save() {
+  sel.clear();
+  try { localStorage.setItem(KEY, JSON.stringify(state)); }
   catch (e) { say('無法儲存，關閉後名單會消失'); }
   render();
 }
+function change(edit) {
+  history.push(JSON.stringify(state));
+  edit();
+  save();
+}
+
+// 以空白、逗號、括號、數字分隔
+const parse = t => t.normalize('NFKC')
+  .split(/[\s,、;()\[\]。📋]+|\d+[.:]?/)
+  .map(n => n.replace(/^[.:]+|[.:]+$/g, ''))
+  .filter(n => n && !['名單', $('desc').value.trim(), ...Object.values(TITLE)].includes(n));
 
 function button(text, label, onClick, disabled) {
   const b = document.createElement('button');
@@ -69,51 +130,170 @@ function button(text, label, onClick, disabled) {
   return b;
 }
 
-function move(i, step) {
-  const next = [...names];
-  [next[i], next[i + step]] = [next[i + step], next[i]];
-  say('');
-  change(next);
+const move = (k, i, step) => change(() => {
+  const l = state[k];
+  [l[i], l[i + step]] = [l[i + step], l[i]];
+});
+
+function openMenu(k, i) {
+  const name = state[k][i], other = k === 'yes' ? 'no' : 'yes';
+  $('who').textContent = name;
+  $('swap').textContent = '移到「' + TITLE[other] + '」';
+  $('swap').onclick = () => {
+    change(() => state[other].push(...state[k].splice(i, 1)));
+    say('已將「' + name + '」移到' + TITLE[other]);
+    $('menu').close();
+  };
+  $('remove').onclick = () => {
+    change(() => state[k].splice(i, 1));
+    say('已刪除「' + name + '」，可按「復原」');
+    $('menu').close();
+  };
+  $('menu').showModal();
+}
+$('close').onclick = () => $('menu').close();
+
+// 拖曳排序：手機長按姓名後拖曳，滑鼠直接拖曳
+let dragging = false;
+document.addEventListener('touchmove', e => { if (dragging) e.preventDefault(); }, { passive: false });
+
+function press(e, li, k) {
+  if (e.button) return;
+  const touch = e.pointerType !== 'mouse';
+  const x = e.clientX, y = e.clientY;
+  const start = () => { dragging = true; li.classList.add('drag'); };
+  const timer = touch ? setTimeout(start, 350) : 0;
+  if (!touch) start();
+
+  const onMove = ev => {
+    if (!dragging) {
+      if (Math.hypot(ev.clientX - x, ev.clientY - y) > 8) clearTimeout(timer);
+      return;
+    }
+    const over = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('li');
+    if (over && over !== li && over.parentNode === li.parentNode) {
+      const r = over.getBoundingClientRect();
+      over[ev.clientY < r.top + r.height / 2 ? 'before' : 'after'](li);
+    }
+    if (ev.clientY < 60) scrollBy(0, -12);
+    else if (ev.clientY > innerHeight - 110) scrollBy(0, 12);
+  };
+  const end = ev => {
+    clearTimeout(timer);
+    removeEventListener('pointermove', onMove);
+    removeEventListener('pointerup', end);
+    removeEventListener('pointercancel', end);
+    if (!dragging) return;
+    dragging = false;
+    const order = [...$(k).children].map(el => +el.dataset.i);
+    if (ev.type === 'pointerup' && order.some((v, i) => v !== i))
+      change(() => state[k] = order.map(i => state[k][i]));
+    else render();
+  };
+  addEventListener('pointermove', onMove);
+  addEventListener('pointerup', end);
+  addEventListener('pointercancel', end);
 }
 
 function render() {
-  $('list').replaceChildren(...names.map((name, i) => {
-    const li = document.createElement('li');
-    const no = document.createElement('span');
-    const text = document.createElement('span');
-    no.className = 'no';
-    no.textContent = (i + 1) + '.';
-    text.className = 'name';
-    text.textContent = name;
-    const del = button('✕', '刪除 ' + name, () => {
-      change(names.filter((_, j) => j !== i));
-      say('已刪除「' + name + '」，可按「復原」');
-    });
-    del.className = 'del';
-    li.append(no, text,
-      button('▲', '上移 ' + name, () => move(i, -1), i === 0),
-      button('▼', '下移 ' + name, () => move(i, 1), i === names.length - 1),
-      del);
-    return li;
-  }));
-  $('count').textContent = names.length ? '共 ' + names.length + ' 人' : '尚無姓名，請在下方新增';
+  for (const k of ['yes', 'no']) {
+    const list = state[k];
+    $(k).replaceChildren(...list.map((name, i) => {
+      const li = document.createElement('li');
+      const no = document.createElement('span');
+      const text = document.createElement('span');
+      li.dataset.i = i;
+      no.className = 'no';
+      no.textContent = (i + 1) + '.';
+      text.className = 'name';
+      text.textContent = name;
+      text.onpointerdown = e => press(e, li, k);
+      li.oncontextmenu = e => {
+        e.preventDefault();
+        if (e.pointerType !== 'touch' && !matchMedia('(pointer: coarse)').matches) openMenu(k, i);
+      };
+      const box = document.createElement('input');
+      box.type = 'checkbox';
+      box.checked = sel.has(k + ':' + i);
+      box.setAttribute('aria-label', '選取 ' + name);
+      box.onchange = () => {
+        sel[box.checked ? 'add' : 'delete'](k + ':' + i);
+        updateBar();
+      };
+      li.append(box, no, text,
+        button('▲', '上移 ' + name, () => move(k, i, -1), i === 0),
+        button('▼', '下移 ' + name, () => move(k, i, 1), i === list.length - 1),
+        button('⋯', name + ' 的選單', () => openMenu(k, i)));
+      return li;
+    }));
+    $(k + 'Title').textContent = TITLE[k] + '（' + list.length + ' 人）';
+  }
   $('undo').disabled = !history.length;
+  updateBar();
 }
+
+const allPicked = k => state[k].length > 0 && state[k].every((_, i) => sel.has(k + ':' + i));
+for (const k of ['yes', 'no']) {
+  $(k + 'All').onclick = () => {
+    const op = allPicked(k) ? 'delete' : 'add';
+    state[k].forEach((_, i) => sel[op](k + ':' + i));
+    render();
+  };
+}
+// 收合時取消該清單的勾選，避免誤刪看不到的姓名
+$('noBox').ontoggle = () => {
+  if ($('noBox').open) return;
+  state.no.forEach((_, i) => sel.delete('no:' + i));
+  render();
+};
+
+function updateBar() {
+  for (const k of ['yes', 'no']) {
+    $(k + 'All').textContent = allPicked(k) ? '取消全選' : '全選';
+    $(k + 'All').disabled = !state[k].length;
+  }
+  $('bar').hidden = !sel.size;
+  $('picked').textContent = '已選 ' + sel.size + ' 人';
+  $('toYes').disabled = ![...sel].some(id => id.startsWith('no:'));
+  $('toNo').disabled = ![...sel].some(id => id.startsWith('yes:'));
+}
+
+// 移除清單 k 中已勾選的姓名，並回傳它們
+function takeSelected(k) {
+  const picked = state[k].filter((_, i) => sel.has(k + ':' + i));
+  state[k] = state[k].filter((_, i) => !sel.has(k + ':' + i));
+  return picked;
+}
+function moveSelected(from, to) {
+  change(() => state[to].push(...takeSelected(from)));
+  say('已移到' + TITLE[to]);
+}
+$('toYes').onclick = () => moveSelected('no', 'yes');
+$('toNo').onclick = () => moveSelected('yes', 'no');
+$('delSel').onclick = () => {
+  const count = sel.size;
+  change(() => { takeSelected('yes'); takeSelected('no'); });
+  say('已刪除 ' + count + ' 人，可按「復原」');
+};
+$('clearSel').onclick = () => { sel.clear(); render(); };
 
 $('form').onsubmit = e => {
   e.preventDefault();
-  const name = $('input').value.trim();
-  if (!name) return say('請先輸入姓名');
-  change([...names, name]);
+  const k = e.submitter?.value || 'yes';
+  const all = [...state.yes, ...state.no];
+  const found = parse($('input').value);
+  const added = [...new Set(found)].filter(n => !all.includes(n));
+  if (!found.length) return say('請先輸入姓名');
+  if (added.length) change(() => state[k].push(...added));
   $('input').value = '';
-  say('已新增「' + name + '」');
+  const skipped = found.length - added.length;
+  say('已新增 ' + added.length + ' 人' + (skipped ? '，略過重複 ' + skipped + ' 個' : ''));
 };
 
 $('undo').onclick = () => {
   if (!history.length) return;
-  change(history.pop());
-  history.pop();
-  $('undo').disabled = !history.length;
+  state = JSON.parse(history.pop());
+  save();
   say('已復原');
 };
 
@@ -122,8 +302,9 @@ const ready = window.liff && LIFF_ID !== 'YOUR_LIFF_ID'
   : Promise.resolve(false);
 
 $('share').onclick = async () => {
-  if (!names.length) return say('名單是空的，請先新增姓名');
-    const text = '📋 參加人員\n' + names.map((n, i) => (i + 1) + '. ' + n).join('\n');
+  if (!state.yes.length && !state.no.length) return say('名單是空的，請先新增姓名');
+  const text = ($('desc').value.trim() || '人員') + '\n\n' + ['yes', 'no'].map(k =>
+    [TITLE[k], ...state[k].map((n, i) => (i + 1) + '. ' + n)].join('\n')).join('\n\n');
   try {
     if (await ready && liff.isLoggedIn() && liff.isApiAvailable('shareTargetPicker')) {
       const sent = await liff.shareTargetPicker([{ type: 'text', text: text.slice(0, 5000) }]);
