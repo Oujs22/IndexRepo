@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>三</title>
+<title>三區</title>
 <script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
 <style>
 :root{color-scheme:light dark;--bg:#eef3f0;--row:#fff;--ink:#17261f;--line:#cbd8d1;--go:#05803f;--del:#b3261e}
@@ -31,7 +31,7 @@ footer button{flex:1;max-width:250px}
 </head>
 <body>
 <main>
-    <h1>區<small id="count"></small></h1>
+    <h1>三區<small id="count"></small></h1>
   <form id="form">
     <input id="input" maxlength="30" placeholder="輸入姓名" aria-label="姓名" autocomplete="off">
     <button class="go">新增</button>
@@ -123,7 +123,7 @@ const ready = window.liff && LIFF_ID !== 'YOUR_LIFF_ID'
 
 $('share').onclick = async () => {
   if (!names.length) return say('名單是空的，請先新增姓名');
-  const text = '📋 名單\n' + names.map((n, i) => (i + 1) + '. ' + n).join('\n');
+    const text = '📋 三區名單\n' + names.map((n, i) => (i + 1) + '. ' + n).join('\n');
   try {
     if (await ready && liff.isLoggedIn() && liff.isApiAvailable('shareTargetPicker')) {
       const sent = await liff.shareTargetPicker([{ type: 'text', text: text.slice(0, 5000) }]);
