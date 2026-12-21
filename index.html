@@ -325,8 +325,9 @@ const ready = window.liff && LIFF_ID !== 'YOUR_LIFF_ID'
   : Promise.resolve(false);
 
 $('share').onclick = async () => {
-  if (!state.yes.length && !state.no.length) return say('名單是空的，請先新增姓名');
-  const text = ($('desc').value.trim() || '人員') + '\n\n' + ['yes', 'no'].map(k =>
+  const keys = $('noBox').open ? ['yes', 'no'] : ['yes'];   // 收合的清單不分享
+  if (!keys.some(k => state[k].length)) return say('名單是空的，請先新增姓名');
+  const text = ($('desc').value.trim() || '人員') + '\n\n' + keys.map(k =>
     [TITLE[k], ...state[k].map((n, i) => (i + 1) + '. ' + n)].join('\n')).join('\n\n');
   try {
     if (await ready && liff.isLoggedIn() && liff.isApiAvailable('shareTargetPicker')) {
